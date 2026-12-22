@@ -82,3 +82,39 @@ def test_no_firewall_warning():
     warnings = [f for f in findings if f.severity == Severity.WARNING]
     assert len(warnings) == 1
     assert "No firewall" in warnings[0].title
+
+
+FIREWALLD_ZONE = """\
+public (active)
+  target: default
+  interfaces: eth0
+  services: ssh dhcpv6-client cockpit
+  ports: 443/tcp 8080/tcp
+  protocols:
+"""
+
+
+def test_firewalld_lists_non_standard_services_and_ports():
+    check = _make_check(
+        {
+            "firewall-cmd --state 2>/dev/null": "running",
+            "firewall-cmd --list-all 2>/dev/null": FIREWALLD_ZONE,
+        }
+    )
+    findings = check.run()
+    assert any(f.severity == Severity.OK and "firewalld" in f.title for f in findings)
+    info = [f for f in findings if f.severity == Severity.INFO]
+    assert len(info) == 1
+    assert "cockpit" in info[0].title and "8080/tcp" in info[0].title
+    assert "443/tcp" not in info[0].title
+
+
+def test_firewalld_standard_rules_add_no_info():
+    zone = "public (active)\n  services: ssh http https\n  ports: 22/tcp\n"
+    check = _make_check(
+        {
+            "firewall-cmd --state 2>/dev/null": "running",
+            "firewall-cmd --list-all 2>/dev/null": zone,
+        }
+    )
+    assert not [f for f in check.run() if f.severity == Severity.INFO]

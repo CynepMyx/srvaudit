@@ -22,6 +22,9 @@ class FirewallCheck(BaseCheck):
         firewalld = self.execute("firewall-cmd --state 2>/dev/null")
         if firewalld.success and "running" in firewalld.stdout.lower():
             findings.append(self.ok("firewalld is active"))
+            zone = self.execute("firewall-cmd --list-all 2>/dev/null")
+            if zone.success:
+                self._check_firewalld_rules(zone.stdout, findings)
             return findings
 
         # Try nftables
@@ -80,6 +83,26 @@ class FirewallCheck(BaseCheck):
             )
 
         return findings
+
+    def _check_firewalld_rules(self, output: str, findings: list):
+        """Report non-standard services and ports from `firewall-cmd --list-all`."""
+        common_services = {"ssh", "http", "https", "dhcpv6-client"}
+        common_ports = {"22/tcp", "80/tcp", "443/tcp"}
+        exposed = []
+        for line in output.splitlines():
+            key, sep, value = line.strip().partition(":")
+            if not sep:
+                continue
+            if key == "services":
+                exposed.extend(s for s in value.split() if s not in common_services)
+            elif key == "ports":
+                exposed.extend(p for p in value.split() if p not in common_ports)
+        if exposed:
+            findings.append(
+                self.info(
+                    f"firewalld allows non-standard services/ports: {', '.join(exposed[:5])}",
+                )
+            )
 
     def _check_ufw_rules(self, output: str, findings: list):
         lines = output.splitlines()
