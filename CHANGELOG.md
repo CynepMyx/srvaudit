@@ -7,6 +7,9 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- `firewall` check parses `firewall-cmd --list-all` and reports non-standard open services and ports on firewalld hosts
+
 ### Fixed
 - False OK in world_writable check when `find` command fails
 - `--sudo` hangs on password prompt — now preflight checks with `sudo -n true`
